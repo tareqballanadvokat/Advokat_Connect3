@@ -741,6 +741,18 @@ export function initializeSipClient(config?: Partial<SipClientConfig>): SipClien
     onFailure: (reason) => {
       logWithPrefix(`❌ WebRTC failed: ${reason}`);
 
+      // Case 0: An established P2P connection was lost. closeSipOnly() already closed
+      // the signaling socket when the DataChannel opened, so an in-place WebRTC retry
+      // (which needs to send a new offer over SIP) cannot succeed and would leave us
+      // stuck in CONNECTED. Fail permanently instead so WebRTCConnectionManager builds
+      // a fresh SipClient with a new socket.
+      const socketOpen = sipClientInstance.socket?.readyState === WebSocket.OPEN;
+      if (clientState === SipClientState.CONNECTED && !socketOpen) {
+        logWithPrefix("❌ P2P connection lost and signaling already closed - failing permanently");
+        closeConnection(`P2P connection lost: ${reason}`, SipClientState.FAILED_PERMANENTLY, 1000);
+        return;
+      }
+
       // Case 1: Can retry WebRTC (still connected and have retries left)
       if (canRetryWebRTC()) {
         webrtcRetryCount++;

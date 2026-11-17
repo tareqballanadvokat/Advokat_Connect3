@@ -126,6 +126,10 @@ export class Peer2PeerConnection {
   private static readonly DEFAULT_RECEIVE_TIMEOUT = 20000; // 20 seconds (increased for slower networks)
   private static readonly ICE_GATHERING_TIMEOUT = 1000; // 1 second (reduced, will send with partial candidates)
   private static readonly DATACHANNEL_OPEN_TIMEOUT = 10000; // 5 seconds
+  // How long ICE may stay "disconnected" after the connection was established before we
+  // treat the transport as lost. "disconnected" can be a transient blip that recovers on
+  // its own, so we don't fail immediately; "failed" is treated as lost right away.
+  private static readonly ICE_DISCONNECTED_GRACE_MS = 5000;
 
   private static readonly REGEX_SERVICE_ANSWER = /^SERVICE\s+([^\s]+)\s+(SIP\/\d\.\d)/;
   private static readonly REGEX_CSEQ_ANSWER = /CSeq:\s*2 SERVICE/;
@@ -148,6 +152,7 @@ export class Peer2PeerConnection {
   private lastError: string = "";
   private timeoutManager: TimeoutManager | null = null;
   private receiveTimeout: number = Peer2PeerConnection.DEFAULT_RECEIVE_TIMEOUT;
+  private iceDisconnectedTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Track if answer was already received to prevent duplicate processing
   private answerReceived = false;
@@ -415,6 +420,7 @@ export class Peer2PeerConnection {
    * Cancel all active timeouts
    */
   private cancelAllTimeouts(): void {
+    this.clearIceDisconnectedTimer();
     if (this.timeoutManager) {
       const timers = [
         Peer2PeerConnection.RECEIVE_TIMEOUT,
@@ -429,6 +435,77 @@ export class Peer2PeerConnection {
       });
     }
   }
+  private clearIceDisconnectedTimer(): void {
+    if (this.iceDisconnectedTimer) {
+      clearTimeout(this.iceDisconnectedTimer);
+      this.iceDisconnectedTimer = null;
+    }
+  }
+
+  /**
+   * React to ICE connection state changes on an established connection.
+   * A peer that dies without a clean SCTP shutdown (process killed, network cut) often
+   * never fires DataChannel onclose/onerror, but ICE does notice. Without this, the
+   * client stays CONNECTED and the UI keeps showing "connected" for a dead link.
+   */
+  private handleIceConnectionStateChange(pc: RTCPeerConnection): void {
+    // Ignore events from a peer connection that has since been replaced by reset()
+    if (pc !== this.pc) return;
+
+    const iceState = pc.iceConnectionState;
+    if (iceState === "disconnected" || iceState === "failed" || iceState === "closed") {
+      logger.warn(
+        `${Peer2PeerConnection.LOG_PREFIX} 📊 ICE connection state: ${iceState} ` +
+          `(sdpExchangeState: ${this.sdpExchangeState})`,
+        "Peer2PeerConnection"
+      );
+    } else {
+      this.logWithPrefix(`📊 ICE connection state: ${iceState}`);
+    }
+
+    // Only an established connection can be "lost"; failures during setup are already
+    // covered by the receive/DataChannel-open timeouts.
+    if (this.sdpExchangeState !== SdpExchangeState.COMPLETE) return;
+
+    if (iceState === "connected" || iceState === "completed") {
+      if (this.iceDisconnectedTimer) {
+        this.logWithPrefix("📊 ICE recovered from disconnected state");
+        this.clearIceDisconnectedTimer();
+      }
+      return;
+    }
+
+    if (iceState === "failed" || iceState === "closed") {
+      this.handleTransportLost(`ICE connection ${iceState}`);
+      return;
+    }
+
+    if (iceState === "disconnected" && !this.iceDisconnectedTimer) {
+      this.logWithPrefix(
+        `⏱️ ICE disconnected - waiting ${Peer2PeerConnection.ICE_DISCONNECTED_GRACE_MS}ms for recovery`
+      );
+      this.iceDisconnectedTimer = setTimeout(() => {
+        this.iceDisconnectedTimer = null;
+        if (pc === this.pc && pc.iceConnectionState === "disconnected") {
+          this.handleTransportLost("ICE connection disconnected (no recovery)");
+        }
+      }, Peer2PeerConnection.ICE_DISCONNECTED_GRACE_MS);
+    }
+  }
+
+  /**
+   * The established P2P transport is gone - demote state and notify SipClient so it can
+   * tear down and let the connection manager start a fresh connection.
+   */
+  private handleTransportLost(reason: string): void {
+    if (this.sdpExchangeState !== SdpExchangeState.COMPLETE) return;
+    this.logWithPrefix(`❌ P2P transport lost: ${reason}`);
+    this.isOfferSent = false;
+    this.cancelAllTimeouts();
+    this.transitionTo(SdpExchangeState.FAILED);
+    this.events.onFailure?.(reason);
+  }
+
   /**
    * Reset peer connection to fresh state
    */
@@ -710,23 +787,11 @@ export class Peer2PeerConnection {
       // Setup ICE handlers BEFORE creating offer
       this.setupICEHandlers(callId, sipUri, tag, toLine);
 
-      // Monitor ICE connection state for diagnostics.
-      // A NAT/UDP binding timeout (common after the tab sits backgrounded/idle for a
-      // while with no traffic) surfaces here first as "disconnected"/"failed" - often
-      // well before (or without ever) tripping the DataChannel's own onclose/onerror.
-      this.pc.oniceconnectionstatechange = () => {
-        const iceState = this.pc.iceConnectionState;
-        if (iceState === "disconnected" || iceState === "failed" || iceState === "closed") {
-          logger.warn(
-            `${Peer2PeerConnection.LOG_PREFIX} 📊 ICE connection state: ${iceState} ` +
-              `(sdpExchangeState: ${this.sdpExchangeState}) - underlying transport may be dead ` +
-              `even though DataChannels have not reported closed/error yet`,
-            "Peer2PeerConnection"
-          );
-        } else {
-          this.logWithPrefix(`📊 ICE connection state: ${iceState}`);
-        }
-      };
+      // Monitor ICE connection state to detect a lost transport.
+      // A dead peer or NAT/UDP binding timeout surfaces here as "disconnected"/"failed" -
+      // often well before (or without ever) tripping the DataChannel's own onclose/onerror.
+      const pc = this.pc;
+      pc.oniceconnectionstatechange = () => this.handleIceConnectionStateChange(pc);
 
       const offer = await this.pc.createOffer();
       await this.pc.setLocalDescription(offer);
