@@ -11,7 +11,8 @@ Findings from a codebase security review (2026-07-23). Ranked by severity.
 
 ## MEDIUM
 
-- [ ] **Move TURN credentials out of committed source and into the existing env-injection path**
+- [x] **Move TURN credentials out of committed source and into the existing env-injection path**
+  - Done in AKP-1009 by the longer-term solution below: the add-in holds no TURN credentials; the signaling server sends time-limited credentials in the `202 Accepted` of REGISTER (see `src/config/CONFIGURATION.md`). The old static password stays in the Git history and becomes useless with the coturn switch to `use-auth-secret`.
   - `src/config/defaults.ts` (`webrtc.iceServers`) hardcodes a literal TURN username/credential for `free.expressturn.com` instead of using `process.env.TURN_USERNAME` / `process.env.TURN_CREDENTIAL`.
   - `webpack.config.js` already wires up `DefinePlugin` for `TURN_USERNAME` / `TURN_CREDENTIAL` — it's just unused.
   - Longer term, per `docs/CONFIGURATION_README.md` / `TURN_SERVER_DEPLOYMENT.md`: implement a `/api/turn-credentials` endpoint issuing short-lived TURN credentials instead of a static shared secret.
