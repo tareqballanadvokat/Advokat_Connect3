@@ -144,7 +144,7 @@ The OTP is displayed in the ADVOKAT Client window. The user copies it.
 The add-in shows a registration dialog with a single text field. The user pastes the OTP.
 
 **Implementation (Add-in side):**
-- Show a simple input dialog: *"Open the ADVOKAT Client, go to Tools → Outlook Add-in Registration, and paste the code shown there."*
+- Show a simple input dialog: *"In ADVOKAT, open System → Outlook Verknüpfen and enter the code shown there."*
 - On submit: proceed to Step 5.
 
 ---

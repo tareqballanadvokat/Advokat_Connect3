@@ -20,11 +20,9 @@ All variables are consumed by webpack `DefinePlugin` at build time and baked int
 |---|---|---|
 | `SIP_WS_URI` | WebSocket URI of the SIP signaling server. `host`, `port`, and `sipUri` are derived automatically. | `wss://4.232.250.132:443` |
 | `DEVEXTREME_LICENSE_KEY` | DevExtreme UI component license key (base64 string from the DevExtreme portal). | *(base64 string)* |
-| `TURN_USERNAME` | Username for TURN server authentication. | `turnuser` |
-| `TURN_CREDENTIAL` | Password/credential for TURN server authentication. | `turnpassword` |
 | `AZURE_TENANT_ID` | Azure tooling only — not used at runtime by the add-in. | `xxxxxxxx-...` |
 
-The TURN server URLs (`turn:108.143.154.176:3478` and `turns:108.143.154.176:5349`) are hardcoded in `defaults.ts` — only the credentials are secrets.
+The add-in contains no TURN server and no TURN credentials. `defaults.ts` holds only the STUN server. The signaling server sends the TURN url with time-limited credentials in the JSON body of the `202 Accepted` answer to REGISTER (field `IceServers`); `SipClient` stores them via `runtimeConfig.setTurnServers()`, and `Peer2PeerConnection` applies STUN + TURN to its `RTCPeerConnection` before it creates the offer. Without `IceServers` in the `202` the add-in connects with STUN only.
 
 The caller identity (`fromDisplayName`) is **not** configured here — it is set at runtime after the user's identity is resolved (see `runtimeConfig.ts`).
 
@@ -39,8 +37,6 @@ In the GitHub repository go to **Settings → Secrets and variables → Actions*
 | `AZURE_STATIC_WEB_APPS_API_TOKEN_GREEN_SEA_08A52E81E` | Deployment token from Azure Portal → Static Web App → Manage deployment token |
 | `SIP_WS_URI` | e.g. `wss://4.232.250.132:443` |
 | `DEVEXTREME_LICENSE_KEY` | License key from DevExtreme portal |
-| `TURN_USERNAME` | TURN server username |
-| `TURN_CREDENTIAL` | TURN server password |
 
 ---
 
@@ -52,8 +48,6 @@ In the GitHub repository go to **Settings → Secrets and variables → Actions*
    AZURE_TENANT_ID=your-tenant-id
    DEVEXTREME_LICENSE_KEY=your-key-here
    SIP_WS_URI=wss://4.232.250.132:443
-   TURN_USERNAME=your-turn-username
-   TURN_CREDENTIAL=your-turn-password
    ```
 
 2. **Install dependencies:**
@@ -128,15 +122,18 @@ webpack DefinePlugin  (baked into dist/ bundle at build time)
       │         └─ runtimeConfig.setUserIdentifier(email)
       │                  patches fromDisplayName + sipUri at runtime after auth
       │
-      ├─ process.env.DEVEXTREME_LICENSE_KEY
-      │         ▼
-      │   taskpane/index.tsx → config({ licenseKey })
+      └─ process.env.DEVEXTREME_LICENSE_KEY
+                ▼
+          taskpane/index.tsx → config({ licenseKey })
+
+Signaling server  (202 Accepted to REGISTER, JSON body field IceServers)
       │
-      └─ process.env.TURN_USERNAME / TURN_CREDENTIAL
-                ▼
-          defaults.ts → DEFAULT_CONFIG.webrtc.iceServers
-                ▼
-          WebRTC PeerConnection ICE configuration
+      ▼
+Registration → onSuccess({ ..., iceServers })
+      ▼
+SipClient → runtimeConfig.setTurnServers()  → ConfigService webrtc.turnServers
+      ▼
+Peer2PeerConnection.createOffer() → pc.setConfiguration({ iceServers: STUN + TURN })
 ```
 
 
@@ -240,4 +237,4 @@ ConfigService (singleton)
 
 - If `SIP_WS_URI` is not set, all derived SIP values will be empty strings and the app will log a validation error on startup (`SIP WebSocket URI is not configured`).
 - The add-in communicates with the Advokat backend **peer-to-peer over a WebRTC DataChannel** — no backend URL is needed in the config.
-- TURN server credentials should **never** be stored in source code. Implement a `/api/turn-credentials` endpoint that returns short-lived credentials generated from the TURN shared secret.
+- TURN server credentials are **never** stored in source code or in the build. The signaling server generates short-lived credentials from the TURN shared secret and sends them with every registration.

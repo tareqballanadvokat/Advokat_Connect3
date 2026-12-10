@@ -305,9 +305,9 @@ tls-listening-port=5349
 min-port=10000
 max-port=10100
 
-# Authentication (long-term credentials)
-lt-cred-mech
-user=USERNAME:PASSWORD
+# Authentication (TURN REST API: time-limited credentials issued by the signaling server)
+use-auth-secret
+static-auth-secret=TURN_SHARED_SECRET
 
 # Realm
 realm=advokatconnect.com
@@ -344,8 +344,11 @@ EOF
 PUBLIC_IP=$(curl -s -H Metadata:true "http://169.254.169.254/metadata/instance/network/interface/0/ipv4/ipAddress/0/publicIpAddress?api-version=2021-02-01&format=text")
 sed -i "s/REPLACE_WITH_YOUR_IP/$PUBLIC_IP/g" turnserver.conf
 
-# Set credentials (CHANGE THIS PASSWORD!)
-sed -i "s/USERNAME:PASSWORD/advokatuser:123456Advokat/g" turnserver.conf
+# Set the shared secret: the same value as the signaling server setting Turn:SharedSecret
+# (secret "turn-shared-secret" in the Key Vault of the signaling server). Never commit it.
+read -s -p "TURN shared secret: " TURN_SECRET
+sed -i "s|TURN_SHARED_SECRET|$TURN_SECRET|g" turnserver.conf
+unset TURN_SECRET
 
 # Verify config
 cat turnserver.conf
@@ -396,7 +399,8 @@ sudo netstat -tulpn | grep -E '3478|5349|49152'
 2. Remove all default servers
 3. Add servers in this order:
    - **Google STUN**: `stun:stun.l.google.com:19302` (no credentials)
-   - **Azure TURN**: `turn:108.143.154.176:3478` (Username: `advokatuser`, Password: `123456Advokat`)
+   - **Azure TURN**: `turn:108.143.154.176:3478` with test credentials valid for one hour, computed from the shared secret on the VM:
+     `U="$(( $(date +%s) + 3600 )):test"; echo "Username: $U"; echo -n "$U" | openssl dgst -sha1 -hmac "$TURN_SECRET" -binary | base64`
 4. Click "Gather candidates"
 5. **Expected results:**
    - `host` - local interfaces
@@ -419,21 +423,12 @@ sudo docker logs turnserver | tail -50
 
 ## Step 7: Update Add-in Configuration
 
-**Edit:** `src/config/defaults.ts`
-
-**IMPORTANT:** Use Google STUN + your TURN server:
+The add-in holds only the STUN server in `src/config/defaults.ts`. It never contains the TURN server or credentials: the signaling server sends the TURN url with time-limited credentials in the `202 Accepted` of REGISTER (settings `Turn:Urls` and `Turn:SharedSecret` of the signaling server, see `src/config/CONFIGURATION.md`).
 ```typescript
 webrtc: {
   iceServers: [
     // Google STUN for srflx candidates (fast, reliable)
     { urls: 'stun:stun.l.google.com:19302' },
-    
-    // Your Azure TURN for relay candidates (fallback)
-    { 
-      urls: 'turn:108.143.154.176:3478',
-      username: 'advokatuser',
-      credential: '123456Advokat'
-    },
   ],
 },
 ```
@@ -562,8 +557,7 @@ Docker container auto-starts (because of `--restart=always` flag).
 ## Notes
 
 - **Azure IP:** 108.143.154.176
-- **Username:** advokatuser
-- **Password:** 123456Advokat (CHANGE THIS!)
+- **Authentication:** TURN REST API (`use-auth-secret`); the shared secret is the Key Vault secret `turn-shared-secret` of the signaling server, not stored here
 - **Domain (if SSL):** N/A (optional for production)
 - **Deployment date:** January 20, 2026
 - **Server role:** TURN relay server (STUN disabled, using Google STUN instead)

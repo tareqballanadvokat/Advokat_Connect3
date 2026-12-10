@@ -91,7 +91,7 @@ const PairingDialog: React.FC = () => {
     if (!trimmedOtp || isSubmitting) return;
 
     if (!officeToken) {
-      setSubmitError('Office SSO token is not available. Please reload the add-in and try again.');
+      setSubmitError(translate('pairing.errors.ssoUnavailable', 'Office SSO token is not available. Please reload the add-in and try again.'));
       return;
     }
 
@@ -102,7 +102,7 @@ const PairingDialog: React.FC = () => {
       await pairingApiService.pair(trimmedOtp, officeToken);
       // pairingApiService dispatches setPaired → pairingStatus becomes 'paired' → this component unmounts
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Pairing failed. Please check the code and try again.';
+      const message = error instanceof Error ? error.message : translate('pairing.errors.failed', 'Pairing failed. Please check the code and try again.');
       setSubmitError(message);
     } finally {
       setIsSubmitting(false);
@@ -117,7 +117,7 @@ const PairingDialog: React.FC = () => {
       <div style={instructionStyle}>
         {translate(
           'pairing.instruction',
-          'Open the ADVOKAT Desktop Client, go to Tools → Outlook Add-in Registration, and paste the code shown here.'
+          'In ADVOKAT, open System → Outlook Verknüpfen and enter the code shown there.'
         )}
       </div>
       <form onSubmit={handleSubmit}>

@@ -76,8 +76,10 @@ export interface IceServerConfig {
  * WebRTC Configuration
  */
 export interface WebRTCConfig {
-  /** Array of ICE servers (STUN/TURN) for peer connection */
+  /** STUN servers for the peer connection; TURN servers need credentials and come only from turnServers */
   iceServers: IceServerConfig[];
+  /** TURN servers with time-limited credentials from the signaling server's 202 Accepted; set at runtime */
+  turnServers?: IceServerConfig[];
 }
 
 /**

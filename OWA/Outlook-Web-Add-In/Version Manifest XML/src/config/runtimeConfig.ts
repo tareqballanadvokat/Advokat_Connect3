@@ -8,6 +8,7 @@
  */
 
 import { configService } from "./index";
+import { IceServerConfig } from "./types";
 
 /**
  * Set the calling-party identity for SIP.
@@ -48,5 +49,15 @@ export function setAdvokatServerId(serverId: string): void {
   configService.patchSipConfig({
     toDisplayName: serverId,
   });
+}
+
+/**
+ * Set the TURN servers the signaling server sent in the 202 Accepted of the SIP registration.
+ * They replace the TURN servers of an earlier registration; an empty list leaves STUN only.
+ *
+ * @param turnServers - TURN servers with their time-limited credentials.
+ */
+export function setTurnServers(turnServers: IceServerConfig[]): void {
+  configService.patchWebRTCConfig({ turnServers });
 }
 

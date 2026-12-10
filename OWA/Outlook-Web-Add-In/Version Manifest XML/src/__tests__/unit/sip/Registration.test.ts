@@ -291,6 +291,40 @@ describe("Registration", () => {
       );
     });
 
+    // Scenario: "Das Outlook-Add-in verwendet die TURN-Zugangsdaten aus der Annahme"
+    it("fires onSuccess with the TURN servers from the 202 body", () => {
+      reg.getInitialRegistration();
+      reg.parseMessage(
+        build202WithBody(
+          reg.callId,
+          reg.tag,
+          JSON.stringify({
+            ConnectionTimeout: 30000,
+            IceServers: [
+              {
+                Urls: "turn:turn.test:3478",
+                Username: "1765360800:Client",
+                Credential: "c2VjcmV0",
+              },
+            ],
+          })
+        )
+      );
+      expect(events.onSuccess).toHaveBeenCalledWith(
+        expect.objectContaining({
+          iceServers: [
+            { urls: "turn:turn.test:3478", username: "1765360800:Client", credential: "c2VjcmV0" },
+          ],
+        })
+      );
+    });
+
+    it("fires onSuccess without TURN servers when the 202 body has no IceServers", () => {
+      reg.getInitialRegistration();
+      reg.parseMessage(build202(reg.callId, reg.tag));
+      expect(events.onSuccess).toHaveBeenCalledWith(expect.objectContaining({ iceServers: [] }));
+    });
+
     it("cancels RECEIVE_TIMEOUT after receiving 202", () => {
       reg.getInitialRegistration();
       reg.parseMessage(build202(reg.callId, reg.tag));

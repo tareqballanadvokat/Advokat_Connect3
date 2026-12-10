@@ -75,6 +75,8 @@ global.RTCPeerConnection = jest.fn(() => ({
   setRemoteDescription: jest.fn(() => Promise.resolve()),
   addIceCandidate: jest.fn(() => Promise.resolve()),
   createDataChannel: jest.fn(),
+  getConfiguration: jest.fn(() => ({})),
+  setConfiguration: jest.fn(),
   close: jest.fn(),
   addEventListener: jest.fn(),
   removeEventListener: jest.fn(),
