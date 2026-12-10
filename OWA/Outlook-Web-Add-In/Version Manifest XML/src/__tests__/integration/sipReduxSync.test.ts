@@ -40,6 +40,7 @@ jest.mock("@config", () => ({
       maxRetries:      3,
     })),
     buildSipUri: jest.fn((name: string) => `sip:${name.toLowerCase()}@sip.test`),
+    patchWebRTCConfig: jest.fn(),
   },
   getConfig: jest.fn(() => ({ webrtc: { iceServers: [] } })),
 }));
@@ -237,6 +238,8 @@ describe("Integration — SIP + Redux Sync (real SipClient orchestration)", () =
       setRemoteDescription:      jest.fn(() => Promise.resolve()),
       addIceCandidate:           jest.fn(() => Promise.resolve()),
       createDataChannel:         jest.fn(() => mockDataChannel),
+      getConfiguration:          jest.fn(() => ({})),
+      setConfiguration:          jest.fn(),
       close:                     jest.fn(),
       getStats:                  jest.fn(() => Promise.resolve(new Map())),
       addEventListener:          jest.fn(),

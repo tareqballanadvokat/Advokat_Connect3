@@ -135,11 +135,12 @@ export class Peer2PeerConnection {
   private static readonly REGEX_CSEQ_ANSWER = /CSeq:\s*2 SERVICE/;
   private static readonly REGEX_SDP_BLOCK = /(\{[\s\S]*?"sdp"[\s\S]*?\})/m;
 
-  // Get RTC configuration from environment config
+  // Get RTC configuration: STUN servers from environment config plus the TURN servers
+  // the signaling server sent with the registration
   private static getRTCConfig(): RTCConfiguration {
     const config = getConfig();
     return {
-      iceServers: config.webrtc.iceServers,
+      iceServers: [...config.webrtc.iceServers, ...(config.webrtc.turnServers ?? [])],
       iceTransportPolicy: "all",
     };
   }
@@ -777,6 +778,12 @@ export class Peer2PeerConnection {
 
     try {
       this.logWithPrefix("Creating SDP Offer");
+
+      // The connection was created before the registration delivered the TURN servers
+      this.pc.setConfiguration({
+        ...this.pc.getConfiguration(),
+        iceServers: Peer2PeerConnection.getRTCConfig().iceServers,
+      });
 
       this.dataChannelPeer = this.pc.createDataChannel(Peer2PeerConnection.DATA_CHANNEL_LABEL);
 

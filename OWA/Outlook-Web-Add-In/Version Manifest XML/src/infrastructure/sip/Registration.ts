@@ -1,4 +1,4 @@
-import { configService } from "@config";
+import { configService, IceServerConfig } from "@config";
 import { getLogger } from "@infra/logger";
 
 const logger = getLogger();
@@ -24,7 +24,7 @@ const logger = getLogger();
  * ┌──────────────────────────────────────────────────────────────────────┐
  * │ Server responds with 202 Accepted (CSeq:2)                           │
  * │   → Cancel RECEIVE_TIMEOUT                                           │
- * │   → Parse server timeout configuration from response body            │
+ * │   → Parse server timeouts and TURN servers from response body        │
  * │   → Extract server's tag from From header                            │
  * │   → State: REGISTER_SENT → ACCEPTED_202                              │
  * └──────────────────────────────────────────────────────────────────────┘
@@ -100,11 +100,17 @@ import { getInstanceId } from "./instanceId";
 /**
  * Event callbacks for Registration phase
  * Specialized from generic SipPhaseEvents with RegistrationState and 'RECEIVE_TIMEOUT'
- * Note: onSuccess includes timeout configuration, onFailure includes isRetryable flag
+ * Note: onSuccess includes timeout configuration and the TURN servers from the 202 body
+ * (empty when the server sent none), onFailure includes isRetryable flag
  */
 export interface RegistrationEvents
   extends Omit<SipPhaseEvents<RegistrationState, "RECEIVE_TIMEOUT">, "onSuccess" | "onFailure"> {
-  onSuccess?: (config: { peerRegistration: number; connection: number; receive: number }) => void;
+  onSuccess?: (config: {
+    peerRegistration: number;
+    connection: number;
+    receive: number;
+    iceServers: IceServerConfig[];
+  }) => void;
   onFailure?: (reason: string, isRetryable: boolean) => void;
 }
 
@@ -144,6 +150,9 @@ export class Registration {
   public branch = "";
   public fromDisplayName: string;
   public toDisplayName: string;
+
+  // TURN servers with time-limited credentials from the last 202 Accepted
+  private turnServers: IceServerConfig[] = [];
 
   // FROM header parsing (instance variables instead of globals)
   private parsedFromUri = "";
@@ -515,12 +524,14 @@ export class Registration {
   }
 
   /**
-   * Parses timeout configuration from server's 202 response JSON body
-   * Updates internal timeout values directly from server configuration
+   * Parses timeout configuration and TURN servers from server's 202 response JSON body
+   * Updates internal timeout values directly from server configuration; TURN servers of an
+   * earlier 202 are dropped, so a body without IceServers leaves none
    * @param data - The 202 response message with JSON body
    */
-  private parseServerTimeouts(data: string): void {
+  private parseServerConfig(data: string): void {
     logger.debug("Parsing server timeout configuration...", "Registration");
+    this.turnServers = [];
 
     const doubleCrlfIndex = data.indexOf("\r\n\r\n");
     if (doubleCrlfIndex === -1) {
@@ -558,6 +569,9 @@ export class Registration {
       }
 
       logger.info("Timeout configuration updated from server", "Registration");
+
+      this.turnServers = Registration.toTurnServers(config.IceServers);
+      logger.debug(`TURN servers received: ${this.turnServers.length}`, "Registration");
     } catch (error) {
       logger.warn("Failed to parse timeout configuration, using defaults", "Registration");
       logger.warn("Error: " + String(error), "Registration");
@@ -565,8 +579,27 @@ export class Registration {
   }
 
   /**
+   * Maps the PascalCase IceServers entries of the 202 body to ICE server entries;
+   * entries without a Urls string are skipped
+   * @param iceServers - The IceServers field of the 202 body (absent when the server has no TURN secret)
+   */
+  private static toTurnServers(iceServers: unknown): IceServerConfig[] {
+    if (!Array.isArray(iceServers)) {
+      return [];
+    }
+
+    return iceServers
+      .filter((server) => typeof server?.Urls === "string")
+      .map((server) => ({
+        urls: server.Urls,
+        username: server.Username,
+        credential: server.Credential,
+      }));
+  }
+
+  /**
    * Handles 202 Accepted response (CSeq:2) from server
-   * Cancels RECEIVE_TIMEOUT, parses server timeouts, extracts server tag, sends ACK (CSeq:3)
+   * Cancels RECEIVE_TIMEOUT, parses server timeouts and TURN servers, extracts server tag, sends ACK (CSeq:3)
    * @param data - The 202 response message
    * @returns ACK message to send
    */
@@ -574,7 +607,7 @@ export class Registration {
     logger.info("Received 202 Accepted", "Registration");
 
     this.cancelReceiveTimeout();
-    this.parseServerTimeouts(data);
+    this.parseServerConfig(data);
 
     const fromTagMatch = data.match(Registration.REGEX_FROM_TAG);
     if (fromTagMatch) {
@@ -602,11 +635,12 @@ export class Registration {
       "Registration"
     );
 
-    // Notify SipClient of success with timeout configuration
+    // Notify SipClient of success with timeout configuration and TURN servers
     this.events.onSuccess?.({
       peerRegistration: this.peerRegistrationTimeout,
       connection: this.connectionTimeout,
       receive: this.receiveTimeout,
+      iceServers: this.turnServers,
     });
     return ack;
   }

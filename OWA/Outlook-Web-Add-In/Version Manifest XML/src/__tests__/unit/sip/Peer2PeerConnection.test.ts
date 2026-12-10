@@ -61,6 +61,7 @@ jest.mock("@services/WebRTCDataChannelService", () => ({
 
 import { Peer2PeerConnection, SdpExchangeState } from "@infra/sip/Peer2PeerConnection";
 import { TimeoutManager }                         from "@infra/sip/TimeoutManager";
+import { getConfig }                              from "@config";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -165,6 +166,8 @@ describe("Peer2PeerConnection", () => {
       createDataChannel:      jest.fn(() => mockDataChannel),
       close:                  jest.fn(),
       getStats:               jest.fn(() => Promise.resolve(new Map())),
+      getConfiguration:       jest.fn(() => ({ bundlePolicy: "max-bundle", iceServers: [] })),
+      setConfiguration:       jest.fn(),
       addEventListener:       jest.fn(),
       removeEventListener:    jest.fn(),
       onicecandidate:         null,
@@ -246,6 +249,28 @@ describe("Peer2PeerConnection", () => {
       const params = p2p.getLastOfferParams();
       expect(params?.callId).toBe(OFFER_PARAMS.callId);
       expect(params?.sipUri).toBe(OFFER_PARAMS.sipUri);
+    });
+
+    // Scenario: "Das Outlook-Add-in verwendet die TURN-Zugangsdaten aus der Annahme"
+    it("applies the STUN servers and the TURN servers from the registration before pc.createOffer()", async () => {
+      const stun = { urls: "stun:stun.test:19302" };
+      const turn = {
+        urls: "turn:turn.test:3478",
+        username: "1765360800:Client",
+        credential: "c2VjcmV0",
+      };
+      (getConfig as jest.Mock).mockReturnValueOnce({
+        webrtc: { iceServers: [stun], turnServers: [turn] },
+      });
+
+      await p2p.createOffer(OFFER_PARAMS.callId, OFFER_PARAMS.sipUri, OFFER_PARAMS.tag, OFFER_PARAMS.toLine);
+
+      expect(mockPc.setConfiguration).toHaveBeenCalledWith(
+        expect.objectContaining({ bundlePolicy: "max-bundle", iceServers: [stun, turn] })
+      );
+      expect(mockPc.setConfiguration.mock.invocationCallOrder[0]).toBeLessThan(
+        mockPc.createOffer.mock.invocationCallOrder[0]
+      );
     });
 
     it("transitions to FAILED and fires onFailure when pc.createOffer() throws", async () => {

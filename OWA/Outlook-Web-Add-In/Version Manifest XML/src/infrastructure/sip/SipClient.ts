@@ -1,5 +1,6 @@
 /* eslint-disable no-undef */
 import { configService } from "@config";
+import { setTurnServers } from "@config/runtimeConfig";
 
 /**
  * SIP Client Main Controller
@@ -576,7 +577,9 @@ export function initializeSipClient(config?: Partial<SipClientConfig>): SipClien
         timeoutConfig.connection
       );
 
-      // Initialize peer connection configuration
+      // Initialize peer connection configuration; Peer2PeerConnection applies the TURN
+      // servers to its RTCPeerConnection before it creates the offer
+      setTurnServers(timeoutConfig.iceServers);
       peer2PeerConnectionObject.updateConfiguration(timeoutManager, timeoutConfig.receive);
     },
 

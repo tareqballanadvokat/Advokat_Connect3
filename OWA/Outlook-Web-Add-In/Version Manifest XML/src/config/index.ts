@@ -4,7 +4,7 @@
  * Main entry point for all configuration access
  */
 
-import { AppConfig, SipServerConfig } from "./types";
+import { AppConfig, SipServerConfig, WebRTCConfig } from "./types";
 import { getEnvironmentConfig, isProduction } from "./environment";
 import { getLogger } from "@infra/logger";
 
@@ -56,6 +56,13 @@ class ConfigService {
    */
   public patchSipConfig(patch: Partial<SipServerConfig>): void {
     this.config = { ...this.config, sip: { ...this.config.sip, ...patch } };
+  }
+
+  /**
+   * Patch WebRTC configuration at runtime (e.g. after the signaling server sent TURN credentials).
+   */
+  public patchWebRTCConfig(patch: Partial<WebRTCConfig>): void {
+    this.config = { ...this.config, webrtc: { ...this.config.webrtc, ...patch } };
   }
 
   /**

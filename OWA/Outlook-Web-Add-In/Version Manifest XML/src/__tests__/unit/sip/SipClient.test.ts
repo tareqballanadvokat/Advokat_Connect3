@@ -33,6 +33,10 @@ jest.mock("@config", () => ({
   getConfig: jest.fn(() => ({ webrtc: { iceServers: [] } })),
 }));
 
+jest.mock("@config/runtimeConfig", () => ({
+  setTurnServers: jest.fn(),
+}));
+
 // ─── WebRTCDataChannelService safety mock (used deep inside Peer2PeerConnection
 //     which is itself mocked, but the module-level import still runs) ─────────
 jest.mock("@services/WebRTCDataChannelService", () => ({
@@ -92,6 +96,13 @@ import {
 import { Registration }                              from "@infra/sip/Registration";
 import { EstablishingConnection, ConnectionState }   from "@infra/sip/EstablishingConnection";
 import { Peer2PeerConnection }                       from "@infra/sip/Peer2PeerConnection";
+import { setTurnServers }                            from "@config/runtimeConfig";
+
+const TURN_SERVER = {
+  urls: "turn:turn.test:3478",
+  username: "1765360800:Client",
+  credential: "c2VjcmV0",
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -197,7 +208,12 @@ describe("initializeSipClient", () => {
 
   function simulateRegistrationSuccess() {
     mockReg.isRegistered = true;
-    capturedRegEvents.onSuccess({ peerRegistration: 30_000, connection: 3_000, receive: 10_000 });
+    capturedRegEvents.onSuccess({
+      peerRegistration: 30_000,
+      connection: 3_000,
+      receive: 10_000,
+      iceServers: [TURN_SERVER],
+    });
   }
 
   function simulateConnectionSuccess() {
@@ -407,6 +423,12 @@ describe("initializeSipClient", () => {
         instance.timeoutManager,
         10_000 // receive timeout from server config
       );
+    });
+
+    // Scenario: "Das Outlook-Add-in verwendet die TURN-Zugangsdaten aus der Annahme"
+    it("passes the TURN servers from the registration to the runtime config", () => {
+      simulateRegistrationSuccess();
+      expect(setTurnServers).toHaveBeenCalledWith([TURN_SERVER]);
     });
 
     it("transitions to FAILED on permanent registration failure (401/403)", () => {
