@@ -50,6 +50,17 @@ const enCommon = {
       unknown: 'Sign-in failed for an unknown reason. Please try again, and contact support if this continues.',
     },
   },
+  pairing: {
+    title: 'ADVOKAT Server Pairing Required',
+    instruction: 'In ADVOKAT, open System → Outlook Verknüpfen and enter the code shown there.',
+    otpLabel: 'One-time pairing code',
+    submitting: 'Pairing…',
+    submitButton: 'Pair with ADVOKAT',
+    errors: {
+      ssoUnavailable: 'Office SSO token is not available. Please reload the add-in and try again.',
+      failed: 'Pairing failed. Please check the code and try again.',
+    },
+  },
 };
 
 const enEmail = {
@@ -173,6 +184,17 @@ const deCommon = {
       13008: 'Es läuft bereits ein Anmeldeversuch. Bitte warten Sie einen Moment und versuchen Sie es erneut.',
       13012: 'Ihre Outlook-Version oder -Plattform unterstützt kein Single Sign-On. Bitte aktualisieren Sie Outlook oder kontaktieren Sie den Support.',
       unknown: 'Die Anmeldung ist aus unbekanntem Grund fehlgeschlagen. Bitte versuchen Sie es erneut und kontaktieren Sie den Support, falls das Problem weiterhin besteht.',
+    },
+  },
+  pairing: {
+    title: 'Verknüpfung mit dem ADVOKAT-Server erforderlich',
+    instruction: 'Öffnen Sie in ADVOKAT System → Outlook Verknüpfen und geben Sie den dort angezeigten Code hier ein.',
+    otpLabel: 'Einmalcode für die Verknüpfung',
+    submitting: 'Wird verknüpft…',
+    submitButton: 'Mit ADVOKAT verknüpfen',
+    errors: {
+      ssoUnavailable: 'Die Office-Anmeldung ist nicht verfügbar. Bitte laden Sie das Add-In neu und versuchen Sie es erneut.',
+      failed: 'Die Verknüpfung ist fehlgeschlagen. Bitte prüfen Sie den Code und versuchen Sie es erneut.',
     },
   },
 };
