@@ -101,8 +101,9 @@ jest.mock("devextreme-react/check-box", () => {
 
 // ─── Imports (after all mocks) ────────────────────────────────────────────────
 import * as React from "react";
-import { screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, waitFor, fireEvent, act } from "@testing-library/react";
 import TransferAndAttachment from "@components/tabs/email/TransferAndAttachment";
+import { setSelectedAkt } from "@slices/aktenSlice";
 import { renderWithProviders } from "../testUtils";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -191,6 +192,25 @@ describe("TransferAndAttachment", () => {
           expect.objectContaining({ aktId: 1 })
         )
       );
+    });
+
+    it("requests the documents of a newly selected case only once when switching from another case", async () => {
+      // Keep the request open, so a second request for the same case would overlap with the first one.
+      mockGetDocuments.mockReturnValue(new Promise(() => {}));
+      const { store } = renderWithProviders(<TransferAndAttachment />, { preloadedState: baseState() });
+
+      act(() => {
+        store.dispatch(setSelectedAkt({ id: 2, aKurz: "TEST-2", causa: "Causa 2" } as any));
+      });
+
+      await waitFor(() =>
+        expect(mockGetDocuments).toHaveBeenCalledWith(expect.objectContaining({ aktId: 2 }))
+      );
+      // Let the effect run again after clearing the documents of the previous case.
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(mockGetDocuments.mock.calls.filter(([params]) => params.aktId === 2)).toHaveLength(1);
     });
   });
 

@@ -243,6 +243,12 @@ export const getEmailDocumentsAsync = createAsyncThunk(
     } else {
       throw new Error("Failed to get documents for email");
     }
+  },
+  {
+    // Switching the case clears the documents of the previous case, which runs the loading effect of
+    // TransferAndAttachment a second time while the first request is still open: send only one request per case.
+    condition: (params, { getState }) =>
+      (getState() as RootState).akten.loadingEmailDocumentsForAktId !== params.aktId,
   }
 );
 

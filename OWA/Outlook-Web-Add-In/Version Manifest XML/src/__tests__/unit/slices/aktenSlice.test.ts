@@ -1144,7 +1144,7 @@ describe("aktenSlice", () => {
         mockWebRTCService.GetDocuments.mockRejectedValue(new Error("Network timeout"));
 
         const dispatch = jest.fn();
-        const getState = jest.fn();
+        const getState = jest.fn(() => ({ akten: { loadingEmailDocumentsForAktId: null } }));
 
         const result = await getEmailDocumentsAsync({ aktId: 1, outlookEmailId: "email1" })(
           dispatch,
@@ -1162,7 +1162,7 @@ describe("aktenSlice", () => {
         mockWebRTCService.GetDocuments.mockRejectedValue(new Error("Connection refused"));
 
         const dispatch = jest.fn();
-        const getState = jest.fn();
+        const getState = jest.fn(() => ({ akten: { loadingEmailDocumentsForAktId: null } }));
 
         const result = await getEmailDocumentsAsync({ aktId: 1, outlookEmailId: "email1" })(
           dispatch,
